@@ -72,6 +72,18 @@ Resources:
       ImageId: !Ref LatestAmiId
       InstanceType:
         !FindInMap [EnvironmentTypeToInstanceType, !Ref EnvironmentType, InstanceType]
+BastionInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      AvailabilityZone: !Ref AvailabilityZone
+      ImageId: !Ref LatestAmiId
+      InstanceType:
+        !FindInMap [EnvironmentTypeToInstanceType, !Ref EnvironmentType, InstanceType]
+      # IR PLAYBOOK: To allow shell access strictly from inside the network, 
+      # replace 'InboundAccessSecurityGroup' with a designated internal-only security group.
+      SecurityGroups: 
+        - !Ref 'InboundAccessSecurityGroup'
+      KeyName: !Ref 'KeyName'
       SecurityGroups: 
         - !Ref 'InboundAccessSecurityGroup'
       KeyName: !Ref 'KeyName'
@@ -84,6 +96,29 @@ Resources:
         FromPort: 22
         ToPort: 22
         CidrIp: 0.0.0.0/0
+# =======================================================================
+  # INCIDENT RESPONSE PLAYBOOK: ANOMALOUS NETWORK ACTIVITY
+  # =======================================================================
+  # Containment Steps:
+  # 1. Update the BastionInstance 'SecurityGroups' property below to reference 
+  #    only the 'IsolationSecurityGroup'.
+  # 2. Push changes to trigger the deployment workflow and apply network isolation.
+  # 3. Snapshot the EBS volume attached to the BastionInstance for evidence collection.
+  # 
+  # Investigation Steps:
+  # 1. Analyze VPC Flow Logs to identify the source/destination of the anomalous traffic.
+  # 2. Mount the EBS snapshot in an isolated forensic environment to inspect logs 
+  #    (e.g., /var/log/secure) and bash history.
+  # =======================================================================
+  IsolationSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: "Isolates the bastion host by removing all inbound and outbound access"
+      # By explicitly defining SecurityGroupEgress to a loopback address, 
+      # we override and remove the default AWS rule that allows all outbound traffic.
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: "127.0.0.1/32"
 
 Outputs:
   InstanceId:
@@ -92,4 +127,6 @@ Outputs:
   URI:
     Description: URI that points to public SSH end point
     Value: !Sub ssh://${BastionInstance.PublicDnsName}
+
+
 
